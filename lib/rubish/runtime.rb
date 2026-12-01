@@ -805,6 +805,16 @@ module Rubish
       # Wait if CHILD_MAX limit is reached
       JobManager.instance.wait_for_child_slot if Builtins.set_option?('m')
 
+      # Without job control the job ignores SIGINT and SIGQUIT (below). The
+      # dispositions are set here, before the fork, so the job inherits them
+      # from its first instruction: a `kill -QUIT $!` right after the `&`
+      # reached a job that had not run its own trap yet and killed it. The
+      # shell takes its own back as soon as the fork returns.
+      unless Builtins.set_option?('m')
+        shell_int = Kernel.trap('INT', 'IGNORE')
+        shell_quit = Kernel.trap('QUIT', 'IGNORE')
+      end
+
       # Fork and run in background
       pid = fork do
         @proc_sub_fds = nil # the parent owns the pipe ends it keeps
@@ -842,6 +852,11 @@ module Rubish
         Kernel.exit(result.run_in_place) if result.is_a?(Subshell)
         result.run if result.is_a?(Command) || result.is_a?(Pipeline)
         Kernel.exit(Subshell.exit_code_for(result))
+      end
+
+      unless Builtins.set_option?('m')
+        Kernel.trap('INT', shell_int || 'DEFAULT')
+        Kernel.trap('QUIT', shell_quit || 'DEFAULT')
       end
 
       @last_bg_pid = pid
