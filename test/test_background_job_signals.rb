@@ -35,18 +35,22 @@ class TestBackgroundJobSignals < Test::Unit::TestCase
   # command the job runs inherits the ignore through exec and runs on
   def test_the_jobs_commands_ignore_a_sigint_sent_to_the_process_group
     reader, writer = IO.pipe
-    script = '(sleep 1 && echo slept-through) & sleep 3'
+    script = '(echo started; sleep 1 && echo slept-through) & sleep 3'
     pid = Process.spawn(RbConfig.ruby, '-I', LIB, EXE, '-c', script, out: writer, err: writer, in: :close, pgroup: true)
     writer.close
-    sleep 0.5
+    # Signal only once the job runs: under load the shell can still be
+    # starting up after any fixed delay
+    out = Timeout.timeout(10) { reader.gets }
+    assert_equal "started\n", out
     Process.kill('INT', -pid)
     Process.wait(pid)
     # The pipe reaches EOF once the job, which holds it too, has ended
-    out = Timeout.timeout(10) { reader.read }
+    out << Timeout.timeout(10) { reader.read }
     assert_include out, 'slept-through'
   ensure
     reader&.close
   end
+
   # `( ... ) &` is a single process, as in bash, so $! is the subshell and
   # a signal sent to it reaches the trap the subshell set
   def test_a_signal_to_a_background_subshell_reaches_its_trap
