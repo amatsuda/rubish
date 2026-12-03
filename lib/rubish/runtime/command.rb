@@ -27,6 +27,15 @@ module Rubish
       # Not a tty, no terminal control, or fiddle not installed
     end
 
+    # Pass on a SIGHUP that is ending the shell to the job it was waiting
+    # for. The kernel hangs up the terminal's foreground process group
+    # when the shell exits.
+    def self.hang_up(pgid, signal)
+      Process.kill('HUP', -pgid) if signal.signm == 'SIGHUP'
+    rescue Errno::ESRCH
+      # The job is already gone
+    end
+
     # Get current foreground process group
     def self.get_foreground
       libc.tcgetpgrp(STDIN_FD)
@@ -635,7 +644,7 @@ module Rubish
     rescue SystemCallError
       nil
     end
-    
+
     # What descriptor N gets for `N<op> target`: [path, mode] to open, an
     # Integer descriptor to duplicate, :close, or an IO holding a
     # herestring (`N<<< word`). nil for an operator this cannot express.
@@ -781,6 +790,9 @@ module Rubish
         begin
           # Wait with WUNTRACED to detect stopped processes (Ctrl-Z)
           _, @status = Process.wait2(@pid, Process::WUNTRACED)
+        rescue SignalException => e
+          Terminal.hang_up(@pid, e)
+          raise
         ensure
           # Take back terminal control BEFORE restoring signal handlers
           Terminal.set_foreground(shell_pgid) if Terminal.tty?
@@ -1242,6 +1254,9 @@ module Rubish
             stopped = true if status.stopped?
             status
           end
+        rescue SignalException => e
+          Terminal.hang_up(pgid, e)
+          raise
         ensure
           # Take back terminal control BEFORE any output
           Terminal.set_foreground(shell_pgid) if Terminal.tty?
