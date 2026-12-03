@@ -7409,6 +7409,9 @@ module Rubish
         _, status = Process.wait2(job.pid, Process::WUNTRACED)
       rescue Errno::ECHILD
         status = nil
+      rescue SignalException => e
+        Terminal.hang_up(job.pgid, e)
+        raise
       ensure
         # Take back terminal control BEFORE restoring signal handlers
         Terminal.set_foreground(shell_pgid) if Terminal.tty?
