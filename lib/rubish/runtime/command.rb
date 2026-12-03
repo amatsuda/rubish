@@ -31,7 +31,7 @@ module Rubish
     # for. The kernel hangs up the terminal's foreground process group
     # when the shell exits.
     def self.hang_up(pgid, signal)
-      Process.kill('HUP', -pgid) if signal.signm == 'SIGHUP'
+      Process.kill('HUP', -pgid) if signal.signo == Signal.list['HUP']
     rescue Errno::ESRCH
       # The job is already gone
     end
