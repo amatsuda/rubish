@@ -196,8 +196,13 @@ module Rubish
       # Print profiling report after terminal is restored (so output isn't garbled)
       StartupProfiler.report if defined?(StartupProfiler)
 
-      exit_code = catch(:exit) do
-        loop { process_line }
+      exit_code = begin
+        catch(:exit) do
+          loop { process_line }
+        end
+      rescue SignalException => e
+        JobManager.instance.hang_up_all if e.signo == Signal.list['HUP']
+        raise
       end
       # zsh zshexit_functions: fire on shell exit, before history save
       # so a hook that wants to write to it sees the current session.

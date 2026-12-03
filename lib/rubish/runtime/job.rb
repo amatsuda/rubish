@@ -144,6 +144,24 @@ module Rubish
       end
     end
 
+    # Before an interactive shell dies of SIGHUP it passes the signal on to
+    # every job, waking a stopped one to receive it, as bash does. A job
+    # marked with `disown -h` is spared, as is one `disown` removed.
+    def hang_up_all
+      @jobs.each_value do |job|
+        next if job.done? || job.status == :nohup
+
+        target = job.pgid == job.pid ? -job.pgid : job.pid
+        begin
+          Process.kill('HUP', target)
+          Process.kill('CONT', target) if job.stopped?
+        rescue Errno::ESRCH
+          # Not a process group of its own (no job control), or already gone
+          Process.kill('HUP', job.pid) rescue nil
+        end
+      end
+    end
+
     # `+` for the most recent job, `-` for the one before it, as bash marks
     # the current and previous jobs
     def marker(job)
