@@ -263,4 +263,15 @@ class TestGlobasciiranges < Test::Unit::TestCase
     # Only the letter range should be expanded
     assert_equal '[a-zA-Z0-9]', result
   end
+  # A command's words are expanded by the execution context, not the REPL
+  def test_bracket_range_in_a_command_with_the_option_disabled
+    FileUtils.touch(%w[file_a.txt file_b.txt file_z.txt])
+
+    execute('shopt -u globasciiranges')
+    execute("printf '%s\\n' file_[a-b].txt > #{output_file}")
+    assert_equal "file_a.txt\nfile_b.txt\n", File.read(output_file)
+
+    execute("for f in file_[a-b].txt; do printf '%s\\n' $f; done > #{output_file}")
+    assert_equal "file_a.txt\nfile_b.txt\n", File.read(output_file)
+  end
 end
