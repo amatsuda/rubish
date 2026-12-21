@@ -76,7 +76,6 @@ module Rubish
     attr_accessor :bind_x_executor, :bind_x_counter
     attr_accessor :exit_blocked_by_jobs
     attr_accessor :sourcing_file
-    attr_accessor :source_executor
 
     # Prompt providers — let the bind -x handler recompute PS1 and
     # RPROMPT from the current shell state and push the fresh values
@@ -188,7 +187,6 @@ module Rubish
       @bind_x_counter = 0
       @exit_blocked_by_jobs = false
       @sourcing_file = nil
-      @source_executor = nil
 
       # push-line state (zsh ESC-Q)
       @push_line_stack = []

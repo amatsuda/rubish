@@ -152,16 +152,6 @@ module Rubish
       @state.function_caller = ->(name, args) { call_function(name, args) }
       # zsh-style hook firer: `precmd`, `preexec`, `chpwd`, `zshexit`, etc.
       @state.zsh_hook_runner = ->(name, *args) { fire_zsh_hooks(name, *args) }
-      # Source executor for autoload: source a file or execute code string
-      @state.source_executor = ->(file, code = nil) {
-        if code
-          # Execute code string directly
-          execute(code)
-        elsif file
-          # Source a file
-          run_source([file])
-        end
-      }
     end
 
     attr_accessor :script_name, :positional_params, :functions, :lineno

@@ -4504,12 +4504,9 @@ module Rubish
       @state.autoload_functions.key?(name) && !@state.autoload_functions[name][:loaded]
     end
 
-    # Get fpath - the function search path
+    # Get fpath - the function search path: the fpath array, then FPATH
     def fpath
-      fpath_str = ENV['FPATH'] || ENV['fpath'] || ''
-      return [] if fpath_str.empty?
-
-      fpath_str.split(':').reject(&:empty?)
+      get_array('fpath') + (get_var('FPATH') || ENV['fpath'] || '').split(':').reject(&:empty?)
     end
 
     # Set fpath
@@ -4517,42 +4514,35 @@ module Rubish
       ENV['FPATH'] = paths.is_a?(Array) ? paths.join(':') : paths.to_s
     end
 
-    # Load a function from fpath
+    # Load a function from fpath. $? is what the function sees when the first
+    # call to it loads it, so loading leaves it alone.
     def load_autoload_function(name)
-      fpath.each do |dir|
-        func_file = File.join(dir, name)
-        next unless File.exist?(func_file)
+      file = fpath.map { |dir| File.join(dir, name) }.find { |path| File.file?(path) && File.readable?(path) }
+      return false unless file
 
-        begin
-          content = File.read(func_file)
-
-          # zsh-style: file contains function body directly
-          # ksh-style: file contains function definition "name() { ... }"
-          info = @state.autoload_functions[name] || {}
-
-          if info[:ksh_style]
-            # ksh-style: source the file directly
-            @source_executor&.call(func_file)
-          else
-            # zsh-style: wrap content in function definition
-            # The file contains just the function body
-            func_def = "#{name}() {\n#{content}\n}"
-            @source_executor&.call(nil, func_def) if defined?(@source_executor)
-          end
-
-          @state.autoload_functions[name] = info.merge(loaded: true)
-          return true
-        rescue => e
-          $stderr.puts "autoload: error loading #{name}: #{e.message}" if ENV['RUBISH_DEBUG']
-        end
+      info = @state.autoload_functions[name] || {}
+      # Before the file runs, since a ksh-style one can call the function
+      @state.autoload_functions[name] = info.merge(loaded: true)
+      status = @state.last_status_getter&.call
+      if info[:ksh_style]
+        source([file])
+      else
+        lines = File.read(file).split("\n")
+        # The file holds the function's body, or only its definition
+        lines = ["#{name}() {", *lines, '}'] unless defines_only_function?(lines, name)
+        failed = process_script_lines(lines, file) == 2
       end
-
-      false
+      @state.last_status_setter&.call(status) if status
+      @state.autoload_functions[name] = info.merge(loaded: false) if failed
+      !failed
     end
 
-    # Accessor for source executor (set by REPL)
-    class << self
-      attr_accessor :source_executor
+    def defines_only_function?(lines, name)
+      code = lines.reject { |line| line.strip.empty? || line.strip.start_with?('#') }.join("\n")
+      ast = Parser.new(Lexer.new(code).tokenize).parse
+      ast.is_a?(AST::Function) && ast.name == name
+    rescue StandardError
+      false
     end
 
     # ==========================================================================

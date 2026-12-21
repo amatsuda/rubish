@@ -745,6 +745,8 @@ module Rubish
     end
 
     def __cmd(name, *args, __prefix_env: nil, &block)
+      # Every way to run a function starts here: load one still marked autoload
+      Builtins.load_autoload_function(name) if Builtins.current_state&.autoload_functions&.dig(name, :loaded) == false
       cmd = Command.new(name, *args, &block)
       cmd.prefix_env = __prefix_env if __prefix_env
       cmd

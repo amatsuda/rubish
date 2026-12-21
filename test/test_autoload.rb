@@ -140,4 +140,71 @@ class TestAutoload < Test::Unit::TestCase
     execute('autoload myfunc')
     assert Rubish::Builtins.autoload_pending?('myfunc')
   end
+
+  def define(name, body)
+    File.write(File.join(@fpath_dir, name), body)
+  end
+
+  def test_the_first_call_loads_and_runs_the_function
+    define('greet', "echo \"hello $1\"\nreturn 3\n")
+    assert_equal "hello a\n3\nhello b\n", capture_stdout { execute('autoload -Uz greet; greet a; echo $?; greet b') }
+  end
+
+  def test_call_on_a_line_of_its_own
+    define('greet', "echo \"hello $1\"\n")
+    execute('autoload -Uz greet')
+    assert_equal "hello a\n", capture_stdout { execute('greet a') }
+  end
+
+  def test_call_in_a_condition_and_a_substitution
+    define('greet', "echo \"hello $1\"\nreturn 3\n")
+    execute('autoload -Uz greet')
+    assert_equal "[hello a]\n", capture_stdout { execute('x=$(greet a); echo "[$x]"') }
+    assert_equal "hello b\nno\n", capture_stdout { execute('if greet b; then echo yes; else echo no; fi') }
+  end
+
+  def test_call_in_a_pipeline
+    define('greet', "echo \"hello $1\"\n")
+    out = File.join(@tempdir, 'out')
+    execute("autoload -Uz greet; greet a | cat > #{out}")
+    assert_equal "hello a\n", File.read(out)
+  end
+
+  # zsh: a file that holds only the function's own definition
+  def test_file_with_only_the_definition
+    define('greet', "# says hello\n\ngreet() {\n  echo \"hello $1\"\n}\n")
+    assert_equal "hello a\nhello b\n", capture_stdout { execute('autoload -Uz greet; greet a; greet b') }
+  end
+
+  def test_file_with_helpers_is_the_body
+    define('greet', "helper() { echo \"helper $1\"; }\nhelper \"$1\"\n")
+    assert_equal "helper a\n", capture_stdout { execute('autoload -Uz greet; greet a') }
+  end
+
+  def test_ksh_style_sources_the_file_and_calls_the_function
+    define('greet', "greet() { echo \"hello $1\"; }\necho init\n")
+    assert_equal "init\nhello a\nhello b\n", capture_stdout { execute('autoload -Uk greet; greet a; greet b') }
+  end
+
+  def test_loading_keeps_the_last_status
+    define('greet', "echo \"status $?\"\n")
+    assert_equal "status 4\n", capture_stdout { execute('autoload -Uz greet; (exit 4); greet') }
+  end
+
+  def test_autoloaded_function_shadows_a_builtin
+    define('pwd', "echo mine\n")
+    assert_equal "mine\n", capture_stdout { execute('autoload -Uz pwd; pwd') }
+  end
+
+  def test_fpath_from_shell_variables
+    define('greet', "echo \"hello $1\"\n")
+    ENV.delete('FPATH')
+    assert_equal "hello a\n", capture_stdout { execute("FPATH=#{@fpath_dir}; autoload -Uz greet; greet a") }
+  end
+
+  def test_fpath_from_the_array
+    define('greet', "echo \"hello $1\"\n")
+    ENV.delete('FPATH')
+    assert_equal "hello a\n", capture_stdout { execute("fpath=(#{@fpath_dir} $fpath); autoload -Uz greet; greet a") }
+  end
 end
