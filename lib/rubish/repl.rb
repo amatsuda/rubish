@@ -872,16 +872,14 @@ module Rubish
                     end
           @eof_count += 1
           if @eof_count > max_eof
-            puts 'exit'
-            return throw(:exit, 0)
+            return exit_on_eof
           else
             remaining = max_eof - @eof_count + 1
             puts "\nUse \"exit\" to leave the shell, or press Ctrl+D #{remaining} more time#{'s' if remaining != 1}."
             return
           end
         else
-          puts 'exit'
-          return throw(:exit, 0)
+          return exit_on_eof
         end
       end
 
@@ -895,6 +893,12 @@ module Rubish
       handle_read_error(e)
     rescue => e
       puts "rubish: #{e.message}"
+    end
+
+    # Ctrl-D leaves the shell like `exit`, which jobs may hold back once
+    def exit_on_eof
+      puts 'exit'
+      throw(:exit, 0) unless Builtins.hold_exit_for_jobs?
     end
 
     # Reading from the terminal fails with EIO when the shell is not its

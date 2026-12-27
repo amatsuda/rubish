@@ -13,6 +13,13 @@ module Rubish
       @status = :running
       @termsig = nil
       @process_status = nil
+      @owner_pid = Process.pid
+    end
+
+    # Whether this process started the job, rather than having inherited the
+    # job table in a fork
+    def owned?
+      @owner_pid == Process.pid
     end
 
     def running?

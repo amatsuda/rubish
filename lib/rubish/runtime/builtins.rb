@@ -7258,28 +7258,7 @@ module Rubish
       # nil when no argument: callers fall back to $? (the last status)
       code = args.first&.to_i
 
-      # Check for active jobs if checkjobs is enabled
-      if shopt_enabled?('checkjobs')
-        active_jobs = JobManager.instance.active
-        if active_jobs.any?
-          if @state.exit_blocked_by_jobs
-            # Second exit attempt - proceed with exit
-            @state.exit_blocked_by_jobs = false
-          else
-            # First exit attempt - warn and block
-            @state.exit_blocked_by_jobs = true
-            running = active_jobs.count(&:running?)
-            stopped = active_jobs.count(&:stopped?)
-            parts = []
-            parts << "#{running} running" if running > 0
-            parts << "#{stopped} stopped" if stopped > 0
-            $stderr.puts "rubish: there are #{parts.join(' and ')} jobs."
-            return false
-          end
-        else
-          @state.exit_blocked_by_jobs = false
-        end
-      end
+      return false if hold_exit_for_jobs?
 
       # huponexit: send SIGHUP to all jobs when an interactive login shell exits
       # Note: In bash, this only applies to login shells, but we apply it to interactive shells too
@@ -7291,6 +7270,32 @@ module Rubish
       @state.last_status_setter&.call(code) unless code.nil?
       exit_traps
       throw :exit, code
+    end
+
+    # Whether to stay in the shell because of its jobs, for `exit` and for EOF
+    # at the prompt. The first attempt warns and is held back; a second one in
+    # a row goes ahead. An interactive shell always checks for stopped jobs
+    # (bash); checkjobs adds the running ones.
+    def hold_exit_for_jobs?
+      # A forked subshell has a copy of the job table, but the jobs are not its own
+      jobs = JobManager.instance.active.select(&:owned?)
+      unless shopt_enabled?('checkjobs')
+        jobs = interactive_mode? ? jobs.select(&:stopped?) : []
+      end
+
+      if jobs.empty? || @state.exit_blocked_by_jobs
+        @state.exit_blocked_by_jobs = false
+        return false
+      end
+
+      @state.exit_blocked_by_jobs = true
+      running = jobs.count(&:running?)
+      stopped = jobs.count(&:stopped?)
+      parts = []
+      parts << "#{running} running" if running > 0
+      parts << "#{stopped} stopped" if stopped > 0
+      $stderr.puts "rubish: there are #{parts.join(' and ')} jobs."
+      true
     end
 
     # Reset the exit blocked flag (call after any non-exit command)
