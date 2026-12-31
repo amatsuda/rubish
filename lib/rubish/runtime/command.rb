@@ -62,14 +62,15 @@ module Rubish
     attr_accessor :reported
 
     # The shell's view of a Process::Status (or anything with #exitstatus):
-    # the exit code, or 128+signal when the process was killed, as bash
-    # reports it in $? and PIPESTATUS. nil means "no status": 0.
+    # the exit code, or 128+signal when the process was killed or stopped,
+    # as bash reports it in $? and PIPESTATUS. nil means "no status": 0.
     def self.code_of(status)
       return 0 if status.nil?
 
       code = status.exitstatus
       return code if code
       return 128 + status.termsig if status.respond_to?(:termsig) && status.termsig
+      return 128 + status.stopsig if status.respond_to?(:stopsig) && status.stopsig
 
       0
     end
