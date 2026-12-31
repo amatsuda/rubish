@@ -59,10 +59,55 @@ class TestJobControlExitStatus < Test::Unit::TestCase
     read_until(/Stopped/)
   end
 
+  def resume_job
+    @writer.write("fg\r")
+    read_until(/sh -c .*exit 0/)
+    sleep 0.5
+  end
+
   def test_command_stopped_in_the_foreground
     interactive_shell do
       stop_job
       assert_equal STOPPED, last_status
+    end
+  end
+
+  def test_fg_of_a_job_that_is_interrupted
+    interactive_shell do
+      stop_job
+      resume_job
+      @writer.write("\x03")
+      assert_equal 128 + Signal.list['INT'], last_status
+    end
+  end
+
+  def test_fg_of_a_job_that_is_stopped_again
+    interactive_shell do
+      stop_job
+      resume_job
+      @writer.write("\x1a")
+      read_until(/Stopped/)
+      assert_equal STOPPED, last_status
+    end
+  end
+
+  def test_fg_of_a_job_that_exits
+    interactive_shell do
+      @writer.write("sh -c 'sleep 1; exit 7' &\r")
+      read_until(/\[1\] \d+/)
+      @writer.write("fg\r")
+      sleep 1.5
+      assert_equal 7, last_status
+    end
+  end
+
+  def test_fg_of_a_job_that_succeeds
+    interactive_shell do
+      @writer.write("sleep 1 &\r")
+      read_until(/\[1\] \d+/)
+      @writer.write("fg\r")
+      sleep 1.5
+      assert_equal 0, last_status
     end
   end
 end

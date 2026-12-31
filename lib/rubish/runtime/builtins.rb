@@ -7425,7 +7425,8 @@ module Rubish
         puts "\n[#{job.id}]  Stopped                 #{job.command}"
       end
 
-      true
+      # The job's status is fg's; one reaped before has it in the job
+      wait_exit_status(status || job.process_status)
     end
 
     def bg(args)
