@@ -206,9 +206,20 @@ module Rubish
       combined = if Builtins.shopt_enabled?('lithist')
                    lines.join("\n")
                  else
-                   lines.join('; ')
+                   join_command_lines(lines)
                  end
       Reline::HISTORY << combined
+    end
+
+    # A line that ends by opening a brace group or with an operator: a `;`
+    # after it would be a syntax error
+    OPEN_LINE_END = /(?:&&|\||(?:\A|[;&|)]|\b(?:function|coproc)\s+\S+|\b(?:do|then|else|time|coproc|lazy_load))\s*\{)\s*\z/
+
+    # Join the lines of a command into one that can run again
+    def join_command_lines(lines)
+      lines.reject { |line| line.strip.empty? }.inject do |joined, line|
+        "#{joined}#{joined.match?(OPEN_LINE_END) ? ' ' : '; '}#{line}"
+      end
     end
 
     # Update the last history entry to include heredoc content
