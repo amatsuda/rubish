@@ -536,9 +536,9 @@ module Rubish
       # These patterns indicate the parser is waiting for a closing keyword/delimiter
       incomplete_patterns = [
         /Expected ['"]fi['"].*close if/,
-        /Expected ['"]done['"].*close (while|until|for|select)/,
+        /Expected ['"]done['"].*close (\w+ )?loop/,
         /Expected ['"]esac['"].*close case/,
-        /Expected ['"][}]['"].*close (function|lazy_load)/,
+        /Expected ['"][}]['"].*close (function|lazy_load|loop body|brace group)/,
         /Expected ['"]end['"].*close (def|unless)/,
         /Expected ['"][)]?['"].*close (subshell|conditional)/,
         /Expected ['"]then['"]/,
@@ -677,14 +677,12 @@ module Rubish
           return nil
         end
 
+        cont_line = strip_comment(cont_line) if Builtins.shopt_enabled?('interactive_comments')
         accumulated_lines << cont_line
 
-        # Build full command (with newlines for lithist, semicolons otherwise)
-        full_command = if Builtins.shopt_enabled?('lithist')
-                         accumulated_lines.join("\n")
-                       else
-                         accumulated_lines.join('; ')
-                       end
+        # Joined as typed: `{; echo` would not open a group. The history
+        # entry has its own way to join them (cmdhist, lithist)
+        full_command = accumulated_lines.join("\n")
 
         # Try parsing again
         begin
